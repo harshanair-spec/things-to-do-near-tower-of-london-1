@@ -1,0 +1,454 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Things to do near Tower of London — Interactive Map v35.5</title>
+
+<!-- Preconnects -->
+<link rel="preconnect" href="https://unpkg.com" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://a.basemaps.cartocdn.com" crossorigin>
+<link rel="preconnect" href="https://b.basemaps.cartocdn.com" crossorigin>
+<link rel="preconnect" href="https://c.basemaps.cartocdn.com" crossorigin>
+<link rel="preconnect" href="https://d.basemaps.cartocdn.com" crossorigin>
+<link rel="preconnect" href="https://commons.wikimedia.org" crossorigin>
+<link rel="preconnect" href="https://upload.wikimedia.org" crossorigin>
+
+<!-- Leaflet CSS with fallback -->
+<link id="leaflet-css" rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous">
+<script>
+(function(){
+  const css=document.getElementById('leaflet-css');
+  let swapped=false;
+  css.addEventListener('error',()=>{
+    if(swapped) return;
+    swapped=true;
+    const alt=document.createElement('link');
+    alt.rel='stylesheet';
+    alt.href='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';
+    document.head.appendChild(alt);
+  });
+})();
+</script>
+
+<style>
+  :root{
+    --panel-bg: rgba(255,255,255,.97);
+    --border: #e5e7eb;
+    --shadow: 0 8px 18px rgba(0,0,0,.12);
+    --text: #111827;
+  }
+  html, body { height:100%; margin:0; }
+  #map { position:fixed; inset:0; }
+
+  /* Legend (desktop) */
+  .legend {
+    position:absolute; bottom:16px; left:16px; z-index:1000;
+    background:var(--panel-bg); border:1px solid var(--border); border-radius:12px;
+    padding:10px; font: 13px/1.4 ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+    box-shadow: var(--shadow); backdrop-filter: blur(6px);
+  }
+  .legend h3{ margin:0 0 6px 0; font-size:13px; color:var(--text); }
+  .legend .grid{ display:grid; grid-template-columns:1fr 1fr; gap:6px; max-height: 45vh; overflow:auto; }
+  .legend .grid button{
+    background:#f3f4f6; border:1px solid var(--border); border-radius:999px; padding:.35rem .55rem; cursor:pointer; text-align:left;
+  }
+  .legend .grid button.active{ background:#111827; color:#fff; border-color:#111827; }
+  .legend .actions{ display:flex; gap:6px; margin-top:8px; }
+  .legend .actions button{ flex:1; padding:.4rem .6rem; border-radius:8px; border:1px solid var(--border); cursor:pointer; }
+  .legend .clear{ background:#ef4444; border-color:#ef4444; color:#fff; }
+
+  .emoji{ font-size:20px; }
+  .hl{ transform: translateY(-3px) scale(1.15); filter: drop-shadow(0 2px 4px rgba(0,0,0,.35)); }
+
+  .leaflet-tooltip.name-label{
+    background:#fff; border:1px solid var(--border); border-radius:6px; box-shadow:0 1px 3px rgba(0,0,0,.12);
+    padding:2px 6px; font-size:12px; color:#111827;
+  }
+
+  /* Popup */
+  .popup-card {
+    width:min(380px, 92vw);
+    max-height:80vh;
+    overflow:auto;   /* vertical + horizontal if needed */
+    padding: 10px 12px;
+  }
+  .popup-card img{ width:100%; height:200px; object-fit:cover; border-radius:10px; margin:6px 0; }
+  .popup-card h3{ margin:.25rem 0; }
+  .meta{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .meta div{ background:#f3f4f6; border-radius:8px; padding:8px; font-size:.95rem; overflow:auto; }
+  .ticket{ margin:.45rem 0; font-weight:700; }
+  .cta{ display:block; text-align:center; margin-top:8px; background:#ffffff; color:#111827; text-decoration:none; padding:10px 12px; border-radius:12px; font-weight:800; border:1px solid var(--border); box-shadow:0 3px 10px rgba(0,0,0,.08); }
+  .nearby{ margin-top:8px; padding-top:8px; border-top:1px dashed var(--border); }
+  .nearby h4{ margin:6px 0; font-size:.95rem; }
+  .nearby ul{ list-style:none; padding:0; margin:0; max-height: 220px; overflow:auto; }
+  .nearby li{ padding:4px 0; font-size:.95rem; }
+
+  .attrib{ position:absolute; right:8px; bottom:4px; z-index:500; font:11px ui-sans-serif, system-ui; background:rgba(255,255,255,.85); padding:2px 6px; border-radius:6px; border:1px solid var(--border); }
+
+  /* Mobile bottom-sheet legend */
+  .open-sheet-btn{
+    display:none;
+    position:fixed; left:12px; bottom:12px; z-index:1001;
+    background:#111827; color:#fff; border:none; border-radius:999px;
+    padding:.6rem .9rem; font:14px ui-sans-serif, system-ui; box-shadow:var(--shadow);
+  }
+  .sheet{
+    display:none;
+    position:fixed; left:0; right:0; bottom:0; z-index:1002;
+    background:var(--panel-bg); border-top-left-radius:14px; border-top-right-radius:14px; border:1px solid var(--border);
+    box-shadow: 0 -10px 30px rgba(0,0,0,.18);
+    max-height:70vh; overflow:hidden;
+  }
+  .sheet .grab{ width:44px; height:4px; background:#d1d5db; border-radius:999px; margin:8px auto 4px; }
+  .sheet .inner{ padding:10px 12px 12px; }
+  .sheet h3{ margin:0 0 8px; font:600 14px ui-sans-serif,system-ui; }
+  .sheet .grid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; max-height: 46vh; overflow:auto; -webkit-overflow-scrolling: touch; }
+  .sheet .grid button{ background:#f3f4f6; border:1px solid var(--border); border-radius:999px; padding:.5rem .7rem; text-align:left; font-size:14px; }
+  .sheet .grid button.active{ background:#111827; color:#fff; border-color:#111827; }
+  .sheet .actions{ display:flex; gap:8px; margin-top:10px; }
+  .sheet .actions button{ flex:1; padding:.55rem .7rem; border-radius:10px; border:1px solid var(--border); }
+  .sheet .clear{ background:#ef4444; color:#fff; border-color:#ef4444; }
+
+  @media (max-width: 767px){
+    .legend{ display:none; }
+    .open-sheet-btn{ display:block; }
+    .popup-card { width:95vw; max-height:85vh; overflow:auto; }
+    .popup-card img{ height:150px; } /* reduced on mobile */
+    .leaflet-control-zoom{ display:none; }
+    .leaflet-popup-close-button{
+      top:auto !important; bottom:6px; right:50%; transform:translateX(50%);
+      background:#111827; color:#fff !important; border-radius:999px; width:28px; height:28px; line-height:26px; text-align:center; box-shadow:var(--shadow);
+    }
+  }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<!-- Desktop legend -->
+<div class="legend" id="legend-desktop">
+  <h3>Filter & highlight</h3>
+  <div id="legend-grid-desktop" class="grid"></div>
+  <div class="actions">
+    <button class="clear" id="clear-desktop">Clear</button>
+    <button id="fit-desktop">Fit all</button>
+  </div>
+</div>
+
+<!-- Mobile bottom sheet (collapsed by default) -->
+<button class="open-sheet-btn" id="openSheet">☰ Categories</button>
+<div class="sheet" id="sheet">
+  <div class="grab"></div>
+  <div class="inner">
+    <h3>Filter & highlight</h3>
+    <div id="legend-grid-mobile" class="grid"></div>
+    <div class="actions">
+      <button class="clear" id="clear-mobile">Clear</button>
+      <button id="fit-mobile">Fit all</button>
+    </div>
+  </div>
+</div>
+
+<div class="attrib">© OpenStreetMap contributors • © CARTO • Images: Wikimedia Commons (open license)</div>
+
+<!-- Leaflet JS with fallback -->
+<script>
+(function(){
+  function inject(src){
+    var s=document.createElement('script'); s.src=src; s.async=false; s.crossOrigin='anonymous';
+    s.onload=init; s.onerror=next; document.head.appendChild(s);
+  }
+  let i=0, urls=[
+    'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
+    'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js'
+  ];
+  function next(){ if(++i<urls.length) inject(urls[i]); else alert('Leaflet could not load from any CDN.'); }
+  function init(){ if(!window.L){ next(); return; } start(); }
+  inject(urls[0]);
+})();
+</script>
+
+<script>
+function start(){
+  const map = L.map('map', { zoomControl:false }).setView([51.5081201,-0.0762226], 15);
+  L.control.zoom({ position: (window.innerWidth<768?'bottomright':'topleft') }).addTo(map);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+    maxZoom:19, subdomains:'abcd', attribution:'© OpenStreetMap contributors • © CARTO'
+  }).addTo(map);
+
+  // Categories & emojis
+  const CAT = { Main:'🏰', Museum:'🖼️', Park:'🌳', Dining:'🍴', Landmark:'🏛️', Bridge:'🌉', Street:'🛍️', Cruise:'⛴️', Theatre:'🎭', Metro:'🚇' };
+
+  // Haversine
+  const toRad=x=>x*Math.PI/180;
+  function distKm(a,b){ const R=6371, dLat=toRad(b.lat-a.lat), dLon=toRad(b.lon-a.lon);
+    const A=Math.sin(dLat/2)**2 + Math.cos(toRad(a.lat))*Math.cos(toRad(b.lat))*Math.sin(dLon/2)**2;
+    return 2*R*Math.atan2(Math.sqrt(A),Math.sqrt(1-A));
+  }
+  const wm = name => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(name)}?width=640`;
+
+  // Data
+  const MAIN = { name:'Tower of London', cat:'Main', lat:51.5081201, lon:-0.0762226, free:false,
+    desc:'A royal fortress where the Crown Jewels sparkle and the ravens rule.',
+    why:'Crown Jewels, fortress walls, and Yeoman Warders.',
+    how:'Timed tickets recommended; go early/late to avoid queues.',
+    transport:'Circle/District to Tower Hill; DLR to Tower Gateway.',
+    cta:'https://www.london-tickets.co.uk/tower-of-london/',
+    img: wm('Tower_of_London_viewed_from_the_River_Thames.jpg')
+  };
+
+  const PLACES = [
+    {name:'Tower Bridge', lat:51.5055, lon:-0.0754, cat:'Bridge', free:false, cta:'https://www.london-tickets.co.uk/tower-bridge/',
+     desc:'Watch the bascules lift and stride the glass floor.', why:'Glass-floor walkway, dramatic lifts.', how:'Pre-book Exhibition for glass-floor walks.', transport:'5–10 min walk from the Tower.',
+     img: wm('Tower_Bridge,_August_2014.jpg') },
+    {name:'St Katharine Docks', lat:51.5072, lon:-0.07122, cat:'Street', free:true,
+     desc:'Hidden marina of cafes and waterside pubs.', why:'Quiet waterfront behind the Tower.', how:'Wander the quays at golden hour.', transport:'5–8 min walk.',
+     img: wm('St_Katharine_Docks_London.jpg') },
+    {name:'Sky Garden (20 Fenchurch St)', lat:51.511177, lon:-0.083094, cat:'Landmark', free:true,
+     desc:'Indoor garden with sweeping skyline views.', why:'Free views in a tropical canopy.', how:'Free but timed tickets release weekly.', transport:'15–18 min walk; Monument tube.',
+     img: wm('Sky_Garden,_20_Fenchurch_Street.jpg') },
+    {name:'Leadenhall Market', lat:51.5134, lon:-0.0840, cat:'Street', free:true,
+     desc:'Ornate Victorian arcades of shops and bites.', why:'Gorgeous painted ironwork.', how:'Best on weekdays when traders open.', transport:'15–18 min walk.',
+     img: wm('Leadenhall_Market,_2022.jpg') },
+    {name:'Monument to the Great Fire', lat:51.5106, lon:-0.0865, cat:'Landmark', free:false,
+     desc:'311 steps up Wren’s Doric column.', why:'Historic climb with skyline views.', how:'Buy at base; mornings are quieter.', transport:'15 min walk; Monument tube.',
+     img: wm('Monument_London_2009.jpg') },
+    {name:'Borough Market', lat:51.5055, lon:-0.0911, cat:'Street', free:true,
+     desc:'Centuries-old market for produce and street food.', why:'London’s tastiest market.', how:'Arrive before noon for shorter queues.', transport:'20–22 min walk; London Bridge.',
+     img: wm('Borough_Market_Interior.jpg') },
+    {name:'Tower Millennium Pier (Thames Cruise)', lat:51.507895, lon:-0.081637, cat:'Cruise', free:false,
+     desc:'Scenic river services up/down the Thames.', why:'Fast transit with skyline views.', how:'Buy cruise tickets at pier/online.', transport:'4–6 min walk.',
+     img: wm('Tower_Millennium_Pier.JPG') },
+    {name:'All Hallows by the Tower', lat:51.509046, lon:-0.079594, cat:'Landmark', free:true,
+     desc:'The City’s oldest church (AD 675).', why:'Saxon arch & crypt museum.', how:'Check service times; consider a donation.', transport:'5 min walk.',
+     img: wm('All_Hallows_by_the_Tower.jpg') },
+    {name:'London Mithraeum (Temple of Mithras)', lat:51.51248, lon:-0.09064, cat:'Museum', free:true,
+     desc:'Roman temple beneath Bloomberg HQ with sound & light.', why:'Immersive dive into Londinium.', how:'Reserve a free slot online.', transport:'18–20 min walk; Bank/Monument.',
+     img: wm('London_Mithraeum_2017.jpg') },
+    {name:'HMS Belfast (IWM)', lat:51.5066, lon:-0.0817, cat:'Museum', free:false,
+     desc:'WWII cruiser to explore from bridge to engine rooms.', why:'Nine decks of naval history.', how:'Pre-book on weekends.', transport:'12–15 min walk via Tower Bridge.',
+     img: wm('HMS_Belfast_(C35)_02.jpg') },
+    {name:'Bank of England Museum', lat:51.51389, lon:-0.08833, cat:'Museum', free:true,
+     desc:'The story of money — hold a real gold bar.', why:'Free, interactive galleries.', how:'Open Mon–Fri; check hours.', transport:'Bank tube.',
+     img: wm('Bank_of_England_London.jpg') },
+    {name:'Clink Prison Museum', lat:51.5069, lon:-0.0920105, cat:'Museum', free:false,
+     desc:'Medieval justice museum on Southwark’s riverside.', why:'Atmospheric cells & artefacts.', how:'Buy onsite/online; evenings quieter.', transport:'London Bridge tube; 18–20 min walk.',
+     img: wm('The_Clink_Prison_Museum.jpg') },
+    {name:'Museum of London Docklands', lat:51.507640, lon:-0.023968, cat:'Museum', free:true,
+     desc:'River, docks & trade in historic warehouses.', why:'Family-friendly — and free.', how:'DLR to West India Quay.', transport:'DLR from Tower Gateway.',
+     img: wm('Museum_of_London_Docklands_exterior.jpg') },
+    {name:'Tate Modern', lat:51.5076, lon:-0.0994, cat:'Museum', free:false, cta:'https://www.london-tickets.co.uk/tate-modern/',
+     desc:'Modern art powerhouse in a former power station.', why:'Epic Turbine Hall & big-name shows.', how:'Special exhibitions ticketed.', transport:'20–25 min walk via Millennium Bridge.',
+     img: wm("Tate_Modern_from_St_Paul's.jpg") },
+    {name:'Design Museum', lat:51.499935, lon:-0.200355, cat:'Museum', free:true,
+     desc:'Sleek galleries of product and graphic design.', why:'Free permanent collection.', how:'Check current exhibitions.', transport:'High Street Kensington (longer from Tower).' },
+    {name:'Garden at 120', lat:51.51105, lon:-0.08179, cat:'Park', free:true,
+     desc:'Open-air rooftop with 360° views; no ticket barrier.', why:'Free skyline lookout.', how:'Walk-in access; security screening.', transport:'10–12 min walk; Fenchurch St.',
+     img: wm('120_Fenchurch_Street_roof_garden.jpg') },
+    {name:'Millennium Bridge', lat:51.5106, lon:-0.0983, cat:'Bridge', free:true,
+     desc:'Pedestrian link between St Paul’s and Tate.', why:'Iconic Thames photo-op.', how:'Pair with St Paul’s/Tate.', transport:'20–22 min walk.',
+     img: wm('Millennium_Bridge_London.jpg') },
+    {name:'Horizon 22', lat:51.5146, lon:-0.0815, cat:'Landmark', free:true,
+     desc:'The City’s highest free viewing platform.', why:'Sky-high views for £0.', how:'Timed tickets advisable.', transport:'20 min walk; Bank area.',
+     img: wm('22_Bishopsgate_2020.jpg') },
+    {name:'The Shard', lat:51.5048, lon:-0.0865, cat:'Landmark', free:false, cta:'https://www.theshardtickets.co.uk/',
+     desc:'London’s tallest skyscraper & viewing floors.', why:'Highest paid view in London.', how:'Pre-book sunset slots.', transport:'London Bridge station.',
+     img: wm('The_Shard_from_The_Sky_Garden_2015.jpg') },
+    {name:'Blackfriars Bridge', lat:51.5106, lon:-0.1040, cat:'Bridge', free:true,
+     desc:'Broad bridge with sunset views to the South Bank.', why:'Great golden-hour vantage.', how:'Best at dusk.', transport:'Combine with South Bank walk.',
+     img: wm('Blackfriars_Bridge_London.jpg') },
+    {name:'Whitechapel Gallery', lat:51.5156, lon:-0.0707, cat:'Museum', free:true,
+     desc:'East End contemporary art landmark.', why:'Bold, timely exhibitions.', how:'Some free areas available.', transport:'Aldgate East; 15–18 min walk.',
+     img: wm('Whitechapel_Gallery_2009.jpg') },
+    {name:'Trinity Square Gardens', lat:51.5089, lon:-0.0785, cat:'Park', free:true,
+     desc:'Quiet memorial garden opposite the Tower.', why:'Tranquil pause with views.', how:'Great for a short breather.', transport:'2–3 min walk.',
+     img: wm('Tower_Hill_War_Memorial.jpg') },
+    {name:'St Dunstan in the East Church Garden', lat:51.5103, lon:-0.0834, cat:'Park', free:true,
+     desc:'Bombed-out Wren church turned romantic garden.', why:'Ruins wrapped in greenery.', how:'Go early for hush/photos.', transport:'10–12 min walk.',
+     img: wm('St_Dunstan_in_the_East_Church_Garden.jpg') },
+    {name:'Potters Fields Park', lat:51.5049, lon:-0.0764, cat:'Park', free:true,
+     desc:'Grassy riverfront opposite the Tower by City Hall.', why:'Front-row Bridge views.', how:'Great picnic spot; events often on.', transport:'10–12 min walk across the bridge.',
+     img: wm('Potters_Fields_Park_2012.jpg') },
+    {name:'Postman’s Park', lat:51.5172, lon:-0.0976, cat:'Park', free:true,
+     desc:'Shady garden with Watts memorial tiles.', why:'Poignant tributes.', how:'Pair with St Paul’s area.', transport:'St Paul’s tube; 25 min walk.',
+     img: wm('Postmans_park_2004-06-26.jpg') },
+    {name:'Trinity Square', lat:51.5096, lon:-0.0790, cat:'Street', free:true,
+     desc:'Grand civic space by PLA building.', why:'Period architecture & memorials.', how:'Cut-through between Tower Hill & river.', transport:'2–4 min walk.' },
+    {name:'Shad Thames', lat:51.5048, lon:-0.0738, cat:'Street', free:true,
+     desc:'Cobbled Victorian warehouses with sky-bridges.', why:'Atmospheric lanes & photos.', how:'Best at golden hour.', transport:'12–15 min walk across Tower Bridge.',
+     img: wm('Shad_Thames.jpg') },
+    {name:'Borough High Street', lat:51.5043, lon:-0.0928, cat:'Street', free:true,
+     desc:'Historic spine of Southwark to Borough Market.', why:'Pubs, eateries, market access.', how:'Walk from London Bridge.', transport:'20–22 min walk.' },
+    {name:'Paternoster Square', lat:51.5142, lon:-0.0996, cat:'Street', free:true,
+     desc:'Modern piazza behind St Paul’s.', why:'Calm square with cafes.', how:'Combine with St Paul’s & Bridge.', transport:'St Paul’s tube; 25 min walk.',
+     img: wm('Paternoster_Square,_London_2011.jpg') },
+    {name:'Brick Lane', lat:51.5205, lon:-0.0714, cat:'Street', free:true,
+     desc:'Street-art hotbed and curry mile.', why:'Markets, murals & bagels.', how:'Weekends are liveliest.', transport:'Shoreditch High St Overground.',
+     img: wm('Brick_Lane_Sunday_Market.jpg') },
+    {name:'Bridge Theatre', lat:51.5058, lon:-0.0803, cat:'Theatre', free:true,
+     desc:'Modern riverside theatre near Tower Bridge.', why:'Bold contemporary productions.', how:'Check programme; book hits.', transport:'12–15 min walk via Bridge.',
+     img: wm('Bridge_Theatre_2018.jpg') },
+
+    /* Dining */
+    {name:'Coppa Club – Tower Bridge Igloos', lat:51.50798, lon:-0.08169, cat:'Dining', reservationNeeded:'recommended',
+     desc:'Riverside dining in seasonal glass igloos.', why:'Cosy domes, blockbuster views.', how:'Reserve ahead for igloos.', transport:'6–8 min walk.' },
+    {name:'Bravas Tapas (St Katharine Docks)', lat:51.50708, lon:-0.0709, cat:'Dining', reservationNeeded:'recommended',
+     desc:'Intimate waterside tapas with bold flavours.', why:'Creative small plates by the marina.', how:'Book dinner; terrace if sunny.', transport:'8–10 min walk.' },
+    {name:'The Dickens Inn', lat:51.5067525, lon:-0.0702178, cat:'Dining', reservationNeeded:'recommended',
+     desc:'Flower-decked 18th-century pub with dock views.', why:'Character pub good for groups.', how:'Popular weekends — book ahead.', transport:'8–10 min walk.',
+     img: wm('Dickens_Inn_St_Katharine_Docks.jpg') },
+    {name:'Hung, Drawn & Quartered (Fuller’s)', lat:51.509660, lon:-0.080655, cat:'Dining', reservationNeeded:'not needed',
+     desc:'Classic City pub for pies and pints.', why:'Hearty British comfort food.', how:'Busy after work; arrive early.', transport:'5–7 min walk.',
+     img: wm('Hung,_Drawn_&_Quartered_pub,_London.jpg') },
+    {name:'Darwin Brasserie (Sky Garden)', lat:51.511177, lon:-0.083094, cat:'Dining', reservationNeeded:'recommended',
+     desc:'Sky-high brasserie inside Sky Garden.', why:'Big views with brunch.', how:'Request a window table.', transport:'15–18 min walk.' },
+    {name:'Duck & Waffle', lat:51.51755, lon:-0.08042, cat:'Dining', reservationNeeded:'required',
+     desc:'24/7 sky-restaurant; famous duck-on-waffle.', why:'Open late; signature dish.', how:'Dress smart-casual; book.', transport:'Liverpool St area.' },
+    {name:'Dishoom Shoreditch', lat:51.5233, lon:-0.0746, cat:'Dining', reservationNeeded:'recommended',
+     desc:'Bombay-style café with legendary breakfast.', why:'Cult-favourite bacon naan.', how:'Expect queues; try breakfast.', transport:'Shoreditch High St.' },
+
+    /* Metro & rail */
+    {name:'Tower Hill (Circle/District)', lat:51.5104, lon:-0.0769, cat:'Metro', free:true,
+     desc:'Closest tube to the Tower.', why:'Fastest access to the fortress.', how:'Follow Tower of London exit.', transport:'2–3 min walk.' },
+    {name:'Tower Gateway (DLR)', lat:51.5108, lon:-0.0740, cat:'Metro', free:true,
+     desc:'DLR station near the Tower.', why:'Direct DLR from Docklands.', how:'Short signed walk to the Tower.', transport:'4–5 min walk.' },
+    {name:'Monument (Circle/District)', lat:51.5102, lon:-0.0861, cat:'Metro', free:true,
+     desc:'Interchange near London Bridge.', why:'Links to Bank & the City.', how:'10–12 min signed walk.', transport:'10–12 min walk.' },
+    {name:'Aldgate (Metropolitan)', lat:51.5143, lon:-0.0755, cat:'Metro', free:true,
+     desc:'Met line station north-east of Tower.', why:'Alternative route from NW.', how:'Walk down Minories.', transport:'10–12 min walk.' },
+    {name:'Aldgate East (District/H&C)', lat:51.5154, lon:-0.0715, cat:'Metro', free:true,
+     desc:'East of Aldgate on District/H&C.', why:'Good for Whitechapel/Brick Lane.', how:'Walk via Commercial St.', transport:'15 min walk.' },
+    {name:'London Bridge (Northern/Jubilee/National Rail)', lat:51.5055, lon:-0.0865, cat:'Metro', free:true,
+     desc:'Major rail/tube hub south of the river.', why:'Jubilee & Northern links.', how:'Walk across Tower Bridge.', transport:'18–20 min walk.' },
+    {name:'Bank (Central/Northern/W&C/DLR)', lat:51.5133, lon:-0.0890, cat:'Metro', free:true,
+     desc:'Central interchange for City lines.', why:'Multiple connections.', how:'Walk via King William St.', transport:'15–18 min walk.' },
+    {name:'Fenchurch Street (National Rail)', lat:51.5113, lon:-0.0781, cat:'Metro', free:true,
+     desc:'Rail station a short walk away.', why:'C2C services to Essex.', how:'Signed walk to the Tower.', transport:'7–9 min walk.' }
+  ];
+
+  const ALL = [{...MAIN}, ...PLACES];
+  const markers=[];
+  const emojiIcon=em=>L.divIcon({className:'', html:`<div class="emoji">${em}</div>`, iconSize:[24,24], iconAnchor:[12,24]});
+
+  function img(url, alt){
+    if(!url) return '';
+    const safe=String(url).replace(/"/g,'&quot;');
+    return `<img src="${safe}" alt="${alt}" onerror="this.parentNode.removeChild(this)">`;
+  }
+
+  // Build nearby list HTML (top 5, ascending distance)
+  function nearbyListHTML(hereMeta){
+    const here = {lat:hereMeta.lat, lon:hereMeta.lon};
+    const list = ALL.filter(q=>q.name!==hereMeta.name)
+      .map(q=>({q, d:distKm(here,{lat:q.lat,lon:q.lon})}))
+      .sort((a,b)=>a.d-b.d).slice(0,5);
+    const items = list.map(o=>`${CAT[o.q.cat]||'📍'} <strong>${o.q.name}</strong> — ${o.d.toFixed(2)} km • ${Math.max(1,Math.round(o.d*12))} min`).join('</li><li>');
+    return `<div class="nearby"><h4>Nearby</h4><ul><li>${items}</li></ul></div>`;
+  }
+
+  // Build markers & popups
+  ALL.forEach(p=>{
+    const m=L.marker([p.lat,p.lon], {title:p.name, icon:emojiIcon(CAT[p.cat]||'📍')}).addTo(map);
+    m.category=p.cat; m.meta=p;
+    m.bindTooltip(`${CAT[p.cat]||'📍'} ${p.name}`, {direction:'top', className:'name-label', permanent:false, offset:[0,-6]});
+
+    const ticketLine = (p.cat==='Dining')
+      ? `<div class="ticket">Reservations : <span>${p.reservationNeeded||'check venue'}</span></div>`
+      : `<div class="ticket">Ticketed or free : <span>${(p.cta || !p.free)?'ticketed':'free'}</span></div>`;
+    const ctaBtn = (p.cat==='Dining')
+      ? (p.reservationUrl ? `<a class="cta" href="${p.reservationUrl}" target="_blank" rel="noopener">Reserve a table</a>` : '')
+      : (p.cta ? `<a class="cta" href="${p.cta}" target="_blank" rel="noopener">Book tickets</a>` : '');
+
+    const html=`<div class="popup-card">
+      ${img(p.img,p.name)}
+      <h3>${CAT[p.cat]||'📍'} ${p.name}</h3>
+      <p><strong>Description:</strong> ${p.desc||'—'}</p>
+      ${p.why?`<p><strong>Why visit:</strong> ${p.why}</p>`:''}
+      <div class="meta">
+        <div><strong>Visit tips:</strong><br>${p.how||'—'}</div>
+        <div><strong>Best way from Tower:</strong><br>${p.transport||'—'}</div>
+      </div>
+      ${ticketLine}
+      ${ctaBtn}
+      ${nearbyListHTML(p)}
+    </div>`;
+
+    m.bindPopup(html, {maxWidth:420, closeButton:true});
+    m.on('click', ()=>m.openPopup());
+    markers.push(m);
+  });
+
+  // Filtering & highlight
+  const btnRefs={}; const CAT_KEYS=Object.keys(CAT);
+  function handleFilter(cat){
+    CAT_KEYS.forEach(k=>btnRefs[k].forEach(b=>b.classList.remove('active')));
+    btnRefs[cat].forEach(b=>b.classList.add('active'));
+    map.closePopup();
+    const onList=[];
+    markers.forEach(m=>{
+      const on=(m.category===cat) || (m.category==='Main' && cat==='Main');
+      const el=m.getElement();
+      if(el) el.classList.toggle('hl', on);
+      if(on){ m.setTooltipContent(`${CAT[m.category]||'📍'} ${m.meta.name}`); m.openTooltip(); onList.push(m); }
+      else if(m.isTooltipOpen()) m.closeTooltip();
+    });
+    if(onList.length){ const g=L.featureGroup(onList); map.fitBounds(g.getBounds().pad(0.25)); }
+  }
+  function clearAll(){
+    CAT_KEYS.forEach(k=>btnRefs[k].forEach(b=>b.classList.remove('active')));
+    markers.forEach(m=>{ const el=m.getElement(); if(el) el.classList.remove('hl'); if(m.isTooltipOpen()) m.closeTooltip(); });
+    map.closePopup();
+  }
+  function fitAll(){ const g=L.featureGroup(markers); map.fitBounds(g.getBounds().pad(0.25)); }
+
+  // Desktop legend
+  const gridD=document.getElementById('legend-grid-desktop');
+  CAT_KEYS.forEach(cat=>{
+    const b=document.createElement('button');
+    const label = cat==='Street'?'Streets/Squares':(cat + (cat==='Museum'?'s':''));
+    b.textContent = `${CAT[cat]} ${label}`;
+    b.addEventListener('click', ()=>handleFilter(cat));
+    gridD.appendChild(b);
+    (btnRefs[cat]||(btnRefs[cat]=[])).push(b);
+  });
+  document.getElementById('clear-desktop').addEventListener('click', clearAll);
+  document.getElementById('fit-desktop').addEventListener('click', fitAll);
+
+  // Mobile bottom sheet (collapsed by default, scrollable; auto-close on tap)
+  const openBtn=document.getElementById('openSheet');
+  const sheet=document.getElementById('sheet');
+  const gridM=document.getElementById('legend-grid-mobile');
+  CAT_KEYS.forEach(cat=>{
+    const b=document.createElement('button');
+    const label = cat==='Street'?'Streets/Squares':(cat + (cat==='Museum'?'s':''));
+    b.textContent = `${CAT[cat]} ${label}`;
+    b.addEventListener('click', ()=>{
+      handleFilter(cat);
+      sheet.style.display='none';
+    });
+    gridM.appendChild(b);
+    (btnRefs[cat]||(btnRefs[cat]=[])).push(b);
+  });
+  document.getElementById('clear-mobile').addEventListener('click', ()=>{ clearAll(); sheet.style.display='none'; });
+  document.getElementById('fit-mobile').addEventListener('click', ()=>{ fitAll(); sheet.style.display='none'; });
+
+  openBtn.addEventListener('click', ()=>{
+    sheet.style.display = sheet.style.display==='block' ? 'none' : 'block';
+  });
+  sheet.addEventListener('click', (e)=>{ if(!e.target.closest('.inner')) sheet.style.display='none'; });
+
+  // Resize zoom control
+  window.addEventListener('resize', ()=>{
+    document.querySelectorAll('.leaflet-control-zoom').forEach(el=>el.remove());
+    L.control.zoom({ position:(window.innerWidth<768?'bottomright':'topleft') }).addTo(map);
+  });
+
+  // Initial fit
+  fitAll();
+}
+</script>
+</body>
+</html>
